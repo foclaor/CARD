@@ -131,30 +131,6 @@ Default hyper-parameters: AdamW-style optimizer with lr = 1e-4, batch size 8,
 
 ---
 
-## Ablation results (TCM, 4-class processing degree)
-
-CGGM ablation:
-
-| Configuration | Accuracy (%) | Macro-F1 |
-|---|---|---|
-| Full model (CGGM + GRL) | **96.3** | **0.955** |
-| Average fusion, no CGGM | — | — |
-| Fixed 0.5:0.5 fusion | — | — |
-
-GRL strength (λ) ablation:
-
-| λ | Accuracy (%) | Macro-F1 |
-|---|---|---|
-| 0.00 (no GRL) | 90.7 | 0.895 |
-| 0.01 | 95.5 | 0.945 |
-| **0.05** | **96.3** | **0.955** |
-| 0.10 | 83.9 | 0.820 |
-
-The results show that both parts matter: removing GRL costs 5.6 accuracy points,
-and too strong an adversarial weight (λ = 0.10) collapses the accuracy to 83.9%.
-
----
-
 ## Notes
 
 - The frozen CLIP encoder is shared by the visual and textual branches; only
