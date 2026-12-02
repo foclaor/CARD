@@ -1,20 +1,17 @@
-# CARD — Cross-Domain Few-Shot Recognition of TCM Decoction Pieces
+# CARD — Cross-Modal Adaptive Recognition of TCM Decoction Pieces
 
-Reference implementation of the paper's core method for **TCM decoction-piece
-processing-degree recognition** (4 ordinal states: raw / under-processed /
-properly processed / over-processed) and for its **cross-domain generalization**
-evaluation on PACS and Office-Home.
+Reference implementation of the paper's method: **CLIP + CGGM + GRL**, i.e. a
+frozen CLIP ViT-B/32 backbone with
 
-The core contribution is a lightweight module stack built on a frozen CLIP
-ViT-B/32 backbone:
-
-| Module | Full name | Role |
+| Component | Full name | Role |
 |---|---|---|
-| **CAMFN** | Class-Adaptive Modal Fusion Network | Three-way gated fusion of visual, textual and interaction features |
-| **FIDM** | Feature Invariance Decoupling Module | Adversarial (GRL) decoupling that removes herb/species information and keeps processing-state information |
-| **DTCM** | Dual-Task Classification Module | Joint processing-state + auxiliary-task classification heads |
+| **CGGM** | Cross-modal Gated Modulation | Learns a per-sample gate `g = σ(W₂·ReLU(W₁·[v; u] + b₁) + b₂)` and fuses visual `v` and textual `u` features as `g·v + (1−g)·u` |
+| **GRL** | Gradient Reversal Layer | Adversarial branch that removes herb-species information from the fused embedding, keeping only processing-degree information |
+| **Dual heads** | — | One head predicts the processing degree (4 classes), the other (behind GRL) predicts the herb species |
 
-`CARD = CAMFN + FIDM + DTCM` on top of CLIP, used as "Ours" in all comparisons.
+The model is implemented as `SimpleML_CLIP_VG` in
+[`models/clip_vg.py`](models/clip_vg.py); the training / ablation entry point is
+[`train_ablation_studies.py`](train_ablation_studies.py)
 
 ---
 
@@ -22,26 +19,21 @@ ViT-B/32 backbone:
 
 ```
 .
-├── new_method/
-│   ├── _cgcam_modules.py          # CAMFN / FIDM / DTCM implementations (core)
-│   └── train_hybrid_improved.py   # TCM training script: LOSO + 1-shot few-shot
+├── train_ablation_studies.py   # training script (full model + ablations)
 ├── models/
-│   └── clip_core.py               # Frozen CLIP backbone + CGGM fusion + dual heads
+│   ├── clip_vg.py              # CLIP encoders, CGGM, GRL, SimpleML_CLIP_VG
+│   ├── vl_transformer.py       # vision-language transformer block
+│   ├── modality_modulation.py  # modality modulation module
+│   └── clip/                   # package placeholder used by relative imports
 ├── datasets/
-│   └── multimodal_dataset.py      # TCM multimodal dataset (image + text metadata)
-├── pacs_models.py                 # CARD + 7 baselines (PACS / Office-Home)
-├── pacs_dataset.py                # PACS dataset loader (LODO, 1-shot)
-├── officehome_dataset.py          # Office-Home dataset loader (LODO, 1-shot)
-├── train_pacs.py                  # PACS training / evaluation
-├── train_officehome.py            # Office-Home training / evaluation
-├── run_oh_sweep.py                # Batch driver: 8 methods × 4 domains × 5 seeds
-├── summarize_oh.py                # Result table + paired t-test
-├── pacs_text_prompts.json         # Class-name text prompts for PACS
+│   └── multimodal_dataset.py   # TCM image + text dataset / LOSO splits
+├── utils/
+│   └── misc.py                 # MetricLogger, SmoothedValue, NestedTensor helpers
 ├── requirements.txt
 └── README.md
 ```
 
-No datasets, checkpoints, logs or result files are included in this repository.
+No datasets, checkpoints, logs or result files are included.
 
 ---
 
@@ -51,38 +43,36 @@ No datasets, checkpoints, logs or result files are included in this repository.
 conda create -n card python=3.10 -y
 conda activate card
 
-# PyTorch (pick the build matching your CUDA version)
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
-
 pip install -r requirements.txt
-# CLIP backbone (OpenAI)
+
+# CLIP (OpenAI)
 pip install git+https://github.com/openai/CLIP.git
 ```
 
-The CLIP ViT-B/32 weights are downloaded automatically on first use.
+CLIP ViT-B/32 weights are downloaded automatically on first run.
 
 ---
 
-## Data preparation
+## Data
 
-### 1. TCM decoction pieces (main task)
-
-The dataset is not redistributed. Expected layout:
+### TCM decoction pieces (main task)
 
 ```
 multimodal_dataset/
-├── images/                  # *.JPG
-└── metadata.json            # list of records
+├── images/            # *.JPG
+└── metadata.json      # list of records
 ```
 
-Each `metadata.json` record uses the following fields:
+Each record carries the image path, the herb name, the processing level, and the
+four text fields used as modality input:
 
 ```json
 {
   "id": "蒲黄_不及_001",
   "image_path": "images/ph_bj_IMG_6516.JPG",
   "herb_name": "蒲黄",
-  "processing_level": "不及",     // 生品 / 不及 / 适中 / 太过
+  "processing_level": "不及",
   "class_id": 1,
   "appearance_text": "...",
   "processing_text": "...",
@@ -91,110 +81,87 @@ Each `metadata.json` record uses the following fields:
 }
 ```
 
-The protocol is **leave-one-species-out (LOSO)**: 13 herb species, one held out
-for testing, the remaining 12 used for training; **1-shot** support set
-(1 image per species per class). Texts are de-identified (all four processing
-states of a species share the same description), so the model must rely on
-visual cues only.
+Processing levels are the four ordinal states `生品 / 不及 / 适中 / 太过`
+(raw / under-processed / properly processed / over-processed).
 
-### 2. PACS
+Cross-species splits (leave-one-species-out) are read from `--split_root`
+(`./data/tcm` by default). They are generated from `metadata.json`; the split
+files are not redistributed here.
 
-Download from the official source and arrange as:
+### Protocol
 
-```
-datasets/pacs_raw/PACS/{photo,art_painting,cartoon,sketch}/<class>/*.jpg
-```
-
-### 3. Office-Home
-
-```
-datasets/office_home/OfficeHomeDataset_10072016/{Art,Clipart,Product,Real World}/<class>/*.jpg
-```
+- **LOSO**: 13 herb species; one species is held out for testing, the remaining
+  12 are used for training.
+- **1-shot**: one support image per species and per class (12 × 4 = 48 images).
+- Evaluation metrics: accuracy, macro-F1, precision, recall.
+- Texts are de-identified: all four processing states of a species share the
+  same description, so the model must rely mainly on visual evidence.
 
 ---
 
-## Usage
+## Training
 
-### TCM: LOSO + 1-shot
+Full model (CGGM + GRL), holding out one herb:
 
 ```bash
-python new_method/train_hybrid_improved.py \
+python train_ablation_studies.py \
   --data_root ./multimodal_dataset \
-  --target_species 蒲黄 \
-  --epochs 100 --lr 5e-5 --k_shot 1 \
-  --species_lambda 0.1 \
-  --output_dir ./outputs/improved_hybrid
+  --split_root ./data/tcm \
+  --target_species 山楂 \
+  --ablation_type full \
+  --epochs 15 --batch_size 8 --lr 1e-4 \
+  --k_shot 1 --species_lambda 0.05 \
+  --model ViT-B/32 --num_classes 4 --num_species 13 \
+  --output_dir ./outputs/ablation_studies
 ```
 
-### PACS: leave-one-domain-out
+Available `--ablation_type` values (see `models/clip_vg.py` for the switches):
 
-```bash
-python train_pacs.py --data-dir ./datasets/pacs_raw/PACS \
-  --model ours --neutral_text --lodo \
-  --seeds 42,123,456,789,2024 --results-dir results_pacs
-```
+| Value | Configuration |
+|---|---|
+| `full` | CGGM fusion + GRL adversarial branch (the proposed model) |
+| `no_cggm_no_grl` | baseline: average fusion, no GRL |
+| `no_cggm_with_grl` | GRL only |
+| `with_cggm_no_grl` | CGGM only |
+| `mhfn` | multi-head fusion comparison |
+| `cdan` | conditional domain adversarial comparison |
 
-### Office-Home: leave-one-domain-out
-
-```bash
-# all 8 methods (7 baselines + Ours)
-python run_oh_sweep.py --results-dir results_oh_general --parallel 1
-
-# tuned Ours
-python run_oh_sweep.py --models ours --results-dir results_oh_ours_opt \
-  --extra "--tta --text-freeze --ema --lambda-grl 0.01 --ensemble 3" --parallel 1
-
-# summary table + paired t-test
-python summarize_oh.py --results-dir results_oh_ours_opt --ours ours
-```
-
-> On an 8 GB GPU, run one heavy job at a time (`--parallel 1`). Running two
-> full-model jobs simultaneously triggers memory thrashing on Windows (WDDM).
+Default hyper-parameters: AdamW-style optimizer with lr = 1e-4, batch size 8,
+15 epochs, 1-shot support set, GRL weight λ = 0.05.
 
 ---
 
-## Results
+## Ablation results (TCM, 4-class processing degree)
 
-### PACS (1-shot, leave-one-domain-out, mean over 5 seeds)
+CGGM ablation:
 
-| Method | art_painting | cartoon | photo | sketch | Avg |
-|---|---|---|---|---|---|
-| Simple Fusion | 0.8505 | 0.8969 | 0.8791 | 0.7367 | 0.8408 |
-| DANN | 0.8684 | 0.9111 | 0.9582 | 0.7436 | 0.8703 |
-| MP-DistillFormer | 0.8388 | 0.9112 | 0.9059 | 0.7400 | 0.8490 |
-| LDC-CLIP | 0.7939 | 0.8887 | 0.9635 | 0.7589 | 0.8513 |
-| CLIP Fine-tuning | 0.2048 | 0.2336 | 0.2170 | 0.2335 | 0.2222 |
-| MMA | 0.8428 | 0.8727 | 0.9379 | 0.7400 | 0.8483 |
-| MHFN | 0.8882 | 0.8738 | 0.9000 | 0.7511 | 0.8533 |
-| **Ours (CARD)** | **0.9087** | **0.9189** | 0.9436 | 0.7289 | **0.8750** |
+| Configuration | Accuracy (%) | Macro-F1 |
+|---|---|---|
+| Full model (CGGM + GRL) | **96.3** | **0.955** |
+| Average fusion, no CGGM | — | — |
+| Fixed 0.5:0.5 fusion | — | — |
 
-### Office-Home (1-shot, leave-one-domain-out, mean over 5 seeds)
+GRL strength (λ) ablation:
 
-| Domain | SimpleFn | DANN | MPF | LDC | CLIP-FT | MMA | MHFN | **Ours** |
-|---|---|---|---|---|---|---|---|---|
-| Art | 0.6255 | 0.6209 | 0.5783 | 0.6251 | 0.0253 | 0.4432 | 0.6058 | **0.6395** |
-| Clipart | 0.5282 | 0.5344 | 0.5071 | 0.5479 | 0.0196 | 0.3941 | 0.5014 | **0.5551** |
-| Product | 0.6233 | 0.6232 | 0.5856 | **0.6594** | 0.0183 | 0.4742 | 0.6072 | 0.6549 |
-| RealWorld | 0.6693 | 0.6790 | 0.6333 | **0.7023** | 0.0169 | 0.5005 | 0.6500 | 0.6942 |
-| **Avg** | 0.6116 | 0.6144 | 0.5761 | 0.6337 | 0.0200 | 0.4530 | 0.5911 | **0.6359** |
+| λ | Accuracy (%) | Macro-F1 |
+|---|---|---|
+| 0.00 (no GRL) | 90.7 | 0.895 |
+| 0.01 | 95.5 | 0.945 |
+| **0.05** | **96.3** | **0.955** |
+| 0.10 | 83.9 | 0.820 |
 
-Paired t-test over 20 (domain × seed) pairs shows Ours significantly better than
-6 of 7 baselines (p < 0.01); the margin over the strongest baseline (LDC-CLIP)
-is +0.0022 with p = 0.68, i.e. comparable-but-not-significant.
+The results show that both parts matter: removing GRL costs 5.6 accuracy points,
+and too strong an adversarial weight (λ = 0.10) collapses the accuracy to 83.9%.
 
 ---
 
-## Notes on the evaluation protocol
+## Notes
 
-- Backbone: CLIP ViT-B/32, first 8 layers frozen, top 4 layers fine-tuned
-  (except CLIP Fine-tuning, which trains the full model).
-- Optimization: AdamW, lr = 1e-4, weight decay = 1e-4, batch size 8,
-  15 epochs, cosine schedule with 2 warm-up epochs, GRL weight lambda = 0.05.
-- Text protocol: `--neutral_text` degrades the image-paired text to a neutral
-  prompt ("a photo") for all methods, which keeps the comparison fair for
-  generic-object datasets (PACS / Office-Home).
-- Tuning recipe for Ours on Office-Home: `--tta --text-freeze --ema
-  --lambda-grl 0.01 --ensemble 3` (improves the mean from 0.5906 to 0.6359).
+- The frozen CLIP encoder is shared by the visual and textual branches; only
+  the projection layers, CGGM gate, and the two classification heads are trained.
+- Images are resized to 224 × 224 (ViT-B/32) and normalized with the CLIP
+  statistics.
+- On an 8 GB GPU, run a single job at a time.
 
 ---
 

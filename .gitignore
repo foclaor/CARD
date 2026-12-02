@@ -6,9 +6,9 @@ __pycache__/
 venv/
 
 # Data / checkpoints / outputs (never committed)
-datasets/
-multimodal_dataset/
 data/
+multimodal_dataset/
+multimodal_dataset_12species/
 outputs/
 results_*/
 *.pth
