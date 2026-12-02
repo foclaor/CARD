@@ -30,7 +30,7 @@ PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, PROJECT_DIR)
 
 from pacs_dataset import (DOMAINS, CLASSES, load_text_prompts, build_dataloaders)  # noqa: E402
-from pacs_models import build_model, MODEL_NAMES, MPDistillFormer, cfdnet_loss, dann_loss  # noqa: E402
+from pacs_models import build_model, MODEL_NAMES, MPDistillFormer, card_loss, dann_loss  # noqa: E402
 
 RESULTS_DIR = os.path.join(PROJECT_DIR, 'results_pacs')
 
@@ -69,8 +69,8 @@ def rotate_batch(images, rot_labels):
 
 def compute_loss(name, model, out, images, token_ids, y, d):
     """按模型返回总损失与分量"""
-    if name in ('ours', 'cfdnet', 'ours_no_fidm', 'oursnofidm', 'ours_no_text', 'ours_no_fidm_no_text', 'ours_simple', 'ours_concat'):
-        return cfdnet_loss(out, y, d)
+    if name in ('ours', 'card', 'ours_no_fidm', 'oursnofidm', 'ours_no_text', 'ours_no_fidm_no_text', 'ours_simple', 'ours_concat'):
+        return card_loss(out, y, d)
     if name == 'dann':
         return dann_loss(out, y, d)
     if name in ('mp_distillformer', 'mpdistillformer'):

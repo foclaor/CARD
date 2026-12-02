@@ -1,4 +1,4 @@
-# CFDNet — Cross-Domain Few-Shot Recognition of TCM Decoction Pieces
+# CARD — Cross-Domain Few-Shot Recognition of TCM Decoction Pieces
 
 Reference implementation of the paper's core method for **TCM decoction-piece
 processing-degree recognition** (4 ordinal states: raw / under-processed /
@@ -14,7 +14,7 @@ ViT-B/32 backbone:
 | **FIDM** | Feature Invariance Decoupling Module | Adversarial (GRL) decoupling that removes herb/species information and keeps processing-state information |
 | **DTCM** | Dual-Task Classification Module | Joint processing-state + auxiliary-task classification heads |
 
-`CFDNet = CAMFN + FIDM + DTCM` on top of CLIP, used as "Ours" in all comparisons.
+`CARD = CAMFN + FIDM + DTCM` on top of CLIP, used as "Ours" in all comparisons.
 
 ---
 
@@ -29,7 +29,7 @@ ViT-B/32 backbone:
 │   └── clip_core.py               # Frozen CLIP backbone + CGGM fusion + dual heads
 ├── datasets/
 │   └── multimodal_dataset.py      # TCM multimodal dataset (image + text metadata)
-├── pacs_models.py                 # CFDNet + 7 baselines (PACS / Office-Home)
+├── pacs_models.py                 # CARD + 7 baselines (PACS / Office-Home)
 ├── pacs_dataset.py                # PACS dataset loader (LODO, 1-shot)
 ├── officehome_dataset.py          # Office-Home dataset loader (LODO, 1-shot)
 ├── train_pacs.py                  # PACS training / evaluation
@@ -48,8 +48,8 @@ No datasets, checkpoints, logs or result files are included in this repository.
 ## Installation
 
 ```bash
-conda create -n cfdnet python=3.10 -y
-conda activate cfdnet
+conda create -n card python=3.10 -y
+conda activate card
 
 # PyTorch (pick the build matching your CUDA version)
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
@@ -166,7 +166,7 @@ python summarize_oh.py --results-dir results_oh_ours_opt --ours ours
 | CLIP Fine-tuning | 0.2048 | 0.2336 | 0.2170 | 0.2335 | 0.2222 |
 | MMA | 0.8428 | 0.8727 | 0.9379 | 0.7400 | 0.8483 |
 | MHFN | 0.8882 | 0.8738 | 0.9000 | 0.7511 | 0.8533 |
-| **Ours (CFDNet)** | **0.9087** | **0.9189** | 0.9436 | 0.7289 | **0.8750** |
+| **Ours (CARD)** | **0.9087** | **0.9189** | 0.9436 | 0.7289 | **0.8750** |
 
 ### Office-Home (1-shot, leave-one-domain-out, mean over 5 seeds)
 

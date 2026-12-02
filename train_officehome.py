@@ -69,10 +69,10 @@ def rotate_batch(images, rot_labels):
 
 
 def compute_loss(name, model, out, images, token_ids, y, d):
-    if name in ('ours', 'cfdnet', 'ours_no_fidm', 'oursnofidm', 'ours_no_text',
+    if name in ('ours', 'card', 'ours_no_fidm', 'oursnofidm', 'ours_no_text',
                 'ours_no_fidm_no_text', 'ours_simple', 'ours_concat'):
-        from pacs_models import cfdnet_loss
-        return cfdnet_loss(out, y, d)
+        from pacs_models import card_loss
+        return card_loss(out, y, d)
     if name == 'dann':
         from pacs_models import dann_loss
         return dann_loss(out, y, d)

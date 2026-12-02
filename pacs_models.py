@@ -5,7 +5,7 @@ pacs_models.py - PACS 跨域实验模型定义
 
 包含：
 - CLIP ViT-B/32 加载与冻结策略（top-4 微调 / 全冻结 / 全参微调）
-- CFDNet（Ours）: CAMFN(TPIG+PGR) + FIDM(GRL+PSC+FNC) + DTCM(RSC)
+- CARD（Ours）: CAMFN(TPIG+PGR) + FIDM(GRL+PSC+FNC) + DTCM(RSC)
 - 7 个对比基线: Simple Fusion / DANN / MP-DistillFormer / LDC-CLIP /
   CLIP Fine-tuning / MMA / MHFN
 
@@ -92,10 +92,10 @@ def encode_text(clip_model, token_ids):
 
 
 # ============================================================
-# Ours: CFDNet
+# Ours: CARD
 # ============================================================
-class CFDNet(nn.Module):
-    """CFDNet = CLIP(top-4) + CAMFN + FIDM + DTCM
+class CARD(nn.Module):
+    """CARD = CLIP(top-4) + CAMFN + FIDM + DTCM
 
     use_fidm=False 时去掉 FIDM 域对抗（消融）。
     vision='clip'|'resnet50' 选择视觉编码器。
@@ -138,7 +138,7 @@ class CFDNet(nn.Module):
         return out
 
 
-class CFDNetNoText(nn.Module):
+class CARDNoText(nn.Module):
     """纯视觉变体（无文本融合）：视觉编码器 + (可选 FIDM) + DTCM
 
     用于 V2：切断文本后，检验 FIDM 域不变性的纯净贡献。
@@ -172,7 +172,7 @@ class CFDNetNoText(nn.Module):
         return out
 
 
-def cfdnet_loss(out, y, d, beta=0.01):
+def card_loss(out, y, d, beta=0.01):
     """L_total = L_state + L_species + beta * L_norm（无 FIDM 时仅 L_state）"""
     l_state = F.cross_entropy(out['logits'], y)
     if 'domain_logits' not in out:
@@ -479,23 +479,23 @@ def build_model(name, device='cuda', clip_freeze='top4', backbone='clip', prompt
     name = name.lower()
     ft = 'none' if clip_freeze == 'all' else clip_freeze
 
-    if name in ('ours', 'cfdnet'):
-        return CFDNet(load_clip(device, ft), use_fidm=True, vision=backbone, lambda_val=lambda_grl,
+    if name in ('ours', 'card'):
+        return CARD(load_clip(device, ft), use_fidm=True, vision=backbone, lambda_val=lambda_grl,
                       num_classes=num_classes), ft
     if name in ('ours_no_fidm', 'oursnofidm'):
-        return CFDNet(load_clip(device, ft), use_fidm=False, vision=backbone,
+        return CARD(load_clip(device, ft), use_fidm=False, vision=backbone,
                       num_classes=num_classes), ft
     if name == 'ours_simple':
-        return CFDNet(load_clip(device, ft), use_fidm=True, vision=backbone,
+        return CARD(load_clip(device, ft), use_fidm=True, vision=backbone,
                       lambda_val=lambda_grl, use_pgr=False, num_classes=num_classes), ft
     if name == 'ours_concat':
-        return CFDNet(load_clip(device, ft), use_fidm=True, vision=backbone,
+        return CARD(load_clip(device, ft), use_fidm=True, vision=backbone,
                       lambda_val=lambda_grl, fusion='concat', num_classes=num_classes), ft
     if name == 'ours_no_text':
-        return CFDNetNoText(load_clip(device, ft), use_fidm=True, vision=backbone,
+        return CARDNoText(load_clip(device, ft), use_fidm=True, vision=backbone,
                             num_classes=num_classes), ft
     if name == 'ours_no_fidm_no_text':
-        return CFDNetNoText(load_clip(device, ft), use_fidm=False, vision=backbone,
+        return CARDNoText(load_clip(device, ft), use_fidm=False, vision=backbone,
                             num_classes=num_classes), ft
     if name == 'clip_zero_shot':
         return ClipZeroShot(load_clip(device, 'none'), prompts, class_names=class_names), 'none'
