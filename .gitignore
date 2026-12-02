@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Data / checkpoints / outputs (never committed)
+datasets/
+multimodal_dataset/
+data/
+outputs/
+results_*/
+*.pth
+*.pt
+*.pkl
+
+# Logs / caches
+*.log
+.mypy_cache/
+.ipynb_checkpoints/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
